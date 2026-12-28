@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Add your own Chrome origin trial token here if needed for SNAP. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OpenAI GPT-Live Voice Agent</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --canvas: #eef1ed;
+        --surface: #fbfcf8;
+        --surface-raised: #ffffff;
+        --ink: #1d2b2b;
+        --muted: #71807d;
+        --line: #d9e1dc;
+        --teal: #087f78;
+        --teal-dark: #075d59;
+        --teal-wash: #e2f2ed;
+        --amber: #b77922;
+        --red: #b54d43;
+        --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        --sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      * { box-sizing: border-box; }
+      html, body { min-height: 100%; margin: 0; }
+      body {
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        color: var(--ink);
+        background:
+          radial-gradient(ellipse at 50% -16%, rgba(8, 127, 120, .09), transparent 44%),
+          var(--canvas);
+        font-family: var(--sans);
+        -webkit-font-smoothing: antialiased;
+      }
+      .toolbar {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 76px;
+        padding: 14px clamp(20px, 5vw, 72px);
+        background: rgba(251, 252, 248, .88);
+        border-bottom: 1px solid var(--line);
+      }
+      .toolbar-left, .toolbar-right, .brand-lockup, .status-cluster {
+        display: flex;
+        align-items: center;
+      }
+      .toolbar-left { gap: clamp(18px, 3vw, 38px); }
+      .brand-lockup { gap: 13px; }
+      .brand-mark {
+        display: grid;
+        place-items: center;
+        width: 38px;
+        height: 38px;
+        color: var(--teal);
+        background: var(--teal-wash);
+        border: 1px solid #c7e3da;
+        border-radius: 12px;
+      }
+      .brand-mark svg { width: 21px; height: 21px; }
+      h1 { margin: 0; font-size: 15px; line-height: 1.2; font-weight: 680; letter-spacing: -.025em; }
+      .brand-subtitle {
+        margin-top: 4px;
+        color: var(--muted);
+        font-size: 10px;
+        line-height: 1.2;
+        text-decoration: none;
+        transition: color .18s ease;
+      }
+      .brand-subtitle:hover { color: var(--teal); }
+      .view-source-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 36px;
+        color: #536663;
+        text-decoration: none;
+        font-size: 12px;
+        font-weight: 600;
+        transition: color .18s ease, background-color .18s ease;
+      }
+      .view-source-link:hover { color: var(--teal); }
+      .view-source-link:focus-visible, button:focus-visible {
+        outline: 3px solid rgba(8, 127, 120, .3);
+        outline-offset: 3px;
+      }
+      .toolbar-right { gap: 10px; }
+      .status-cluster {
+        gap: 9px;
+        min-height: 36px;
+        padding: 0 12px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: var(--surface);
+      }
+      .status-text {
+        min-width: 72px;
+        color: #50615e;
+        font: 11px/1.2 var(--mono);
+      }
+      .status-led {
+        width: 8px;
+        height: 8px;
+        flex: 0 0 auto;
+        border-radius: 50%;
+        background: #a6b2ae;
+        box-shadow: 0 0 0 3px #edf1ee;
+        transition: background-color .22s ease, box-shadow .22s ease;
+      }
+      .status-led.connected {
+        background: var(--teal);
+        box-shadow: 0 0 0 3px #d9eee7;
+      }
+      .status-led.connecting {
+        background: var(--amber);
+        box-shadow: 0 0 0 3px #f5ead7;
+        animation: status-pulse 1.35s ease-in-out infinite;
+      }
+      .status-led.failed { background: var(--red); box-shadow: 0 0 0 3px #f5e4e1; }
+      @keyframes status-pulse { 50% { opacity: .48; } }
+      button {
+        appearance: none;
+        border: 1px solid #cbd7d1;
+        background: var(--surface);
+        color: var(--ink);
+        min-height: 40px;
+        padding: 0 17px;
+        border-radius: 9px;
+        cursor: pointer;
+        font-family: var(--sans);
+        font-size: 12px;
+        font-weight: 680;
+        letter-spacing: .01em;
+        transition: background-color .18s ease, border-color .18s ease, color .18s ease, transform .18s ease, box-shadow .18s ease;
+      }
+      button:hover:not(:disabled) {
+        border-color: #aebfb7;
+        background: #f2f6f2;
+        transform: translateY(-1px);
+      }
+      button:active:not(:disabled) { transform: translateY(0); }
+      button.primary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        min-width: 112px;
+        color: #f7fffc;
+        border-color: var(--teal);
+        background: var(--teal);
+        box-shadow: 0 3px 8px rgba(7, 93, 89, .13);
+      }
+      button.primary:hover:not(:disabled) {
+        color: #fff;
+        background: var(--teal-dark);
+        border-color: var(--teal-dark);
+        box-shadow: 0 5px 13px rgba(7, 93, 89, .18);
+      }
+      .button-glyph { width: 8px; height: 8px; background: currentColor; border-radius: 2px; }
+      button:disabled { opacity: .54; cursor: not-allowed; }
+      main {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        width: min(100%, 1160px);
+        min-height: 0;
+        margin: 0 auto;
+        padding: clamp(18px, 3vh, 32px) clamp(20px, 5vw, 72px);
+      }
+      .session-layout {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-height: 0;
+        gap: 16px;
+      }
+      .console {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+        border: 1px solid #d4ddd7;
+        border-radius: 14px;
+        background: var(--surface);
+        box-shadow: 0 12px 34px rgba(32, 58, 50, .055), 0 1px 2px rgba(32, 58, 50, .04);
+        animation: enter .65s .08s ease both;
+      }
+      .video-preview {
+        display: none;
+        flex: 1;
+        flex-direction: column;
+        min-height: 0;
+        overflow: hidden;
+        border: 1px solid #d4ddd7;
+        border-radius: 14px;
+        background: #e5ebe7;
+        box-shadow: 0 12px 34px rgba(32, 58, 50, .055), 0 1px 2px rgba(32, 58, 50, .04);
+      }
+      main.has-video .video-preview { display: flex; }
+      main.has-video .session-layout > .console,
+      main.has-video .session-layout > .video-preview { flex: 1 1 0; }
+      .preview-head {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 17px;
+        border-bottom: 1px solid #d4ddd7;
+        color: #536663;
+        font-size: 10px;
+        font-weight: 650;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+      }
+      .video-preview video {
+        display: block;
+        flex: 1;
+        width: 100%;
+        min-height: 0;
+        background: transparent;
+        object-fit: contain;
+        transform: scaleX(-1);
+      }
+      .console-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 54px;
+        padding: 0 19px;
+        border-bottom: 1px solid #e4eae5;
+      }
+      .console-controls {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+      }
+      .console-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0;
+        font-size: 12px;
+        font-weight: 680;
+      }
+      .video-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: #536663;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .video-toggle input {
+        width: 15px;
+        height: 15px;
+        margin: 0;
+        accent-color: var(--teal);
+        cursor: pointer;
+      }
+      .video-toggle input:focus-visible {
+        outline: 3px solid rgba(8, 127, 120, .3);
+        outline-offset: 2px;
+      }
+      .video-toggle input:disabled { cursor: not-allowed; }
+      .screen-reader-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      .console-title::before {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 2px;
+        background: var(--teal);
+      }
+      .console-meta {
+        color: #87948f;
+        font: 10px/1 var(--mono);
+        letter-spacing: .045em;
+      }
+      .logs {
+        flex: 1;
+        min-height: 0;
+        padding: 20px 22px 24px;
+        overflow-y: auto;
+        color: var(--ink);
+        font: 12px/1.75 var(--mono);
+        white-space: pre-wrap;
+        scrollbar-color: #c9d7d0 transparent;
+        scrollbar-width: thin;
+      }
+      .log-entry {
+        display: flex;
+        gap: 13px;
+        margin-bottom: 5px;
+        animation: log-in .22s ease both;
+      }
+      .log-timestamp {
+        flex: 0 0 80px;
+        color: #8b9993;
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+      }
+      .log-message { color: #3c504b; overflow-wrap: anywhere; }
+      @keyframes enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+      @keyframes log-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+      audio { display: none; }
+      @media (max-width: 640px) {
+        .toolbar { min-height: 68px; padding: 12px 17px; }
+        .toolbar-left { gap: 13px; }
+        .brand-mark { width: 34px; height: 34px; border-radius: 10px; }
+        .brand-subtitle { font-size: 9px; }
+        h1 { font-size: 14px; white-space: nowrap; }
+        .view-source-link { display: none; }
+        .status-cluster { gap: 7px; padding: 0 9px; }
+        .status-text { min-width: 0; max-width: 93px; font-size: 10px; }
+        button.primary { min-width: 88px; min-height: 38px; padding: 0 12px; }
+        main { padding: 14px 17px 17px; }
+        .console { border-radius: 12px; }
+        .console-head { min-height: 49px; padding: 0 14px; }
+        .console-controls { gap: 0; }
+        .session-layout { gap: 12px; }
+        .video-preview { border-radius: 12px; }
+        .preview-head { min-height: 39px; padding: 0 13px; }
+        .logs { padding: 16px 13px 20px; font-size: 11px; }
+        .log-entry { gap: 9px; }
+        .log-timestamp { flex-basis: 71px; font-size: 10px; }
+      }
+      @media (max-width: 380px) {
+        h1 { font-size: 13px; }
+        .status-cluster { padding: 0 7px; }
+        .status-text { max-width: 76px; font-size: 9px; }
+        button.primary { min-width: 78px; padding: 0 9px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+          scroll-behavior: auto !important;
+          animation-duration: .01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: .01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="toolbar">
+      <div class="toolbar-left">
+        <div class="brand-lockup">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div>
+            <h1>GPT-Live Agent</h1>
+            <a class="brand-subtitle" href="https://x.com/juberti" target="_blank" rel="noopener noreferrer">by @juberti</a>
+          </div>
+        </div>
+        <a href="/source" target="_blank" rel="noopener noreferrer" class="view-source-link">View source <span aria-hidden="true">&nbsp;&#8599;</span></a>
+      </div>
+      <div class="toolbar-right">
+        <div class="status-cluster" role="status" aria-live="polite">
+          <span class="status-text" id="statusText">Disconnected</span>
+          <div class="status-led" id="statusLed" aria-hidden="true"></div>
+        </div>
+        <button id="btnStart" class="primary" type="button"><span class="button-glyph" aria-hidden="true"></span>Start</button>
+      </div>
+    </header>
+
+    <main id="sessionLayout">
+      <div class="session-layout">
+        <section class="console" aria-labelledby="events-heading">
+          <div class="console-head">
+            <h3 class="console-title" id="events-heading">Session events</h3>
+            <div class="console-controls">
+              <label class="video-toggle" for="videoToggle" title="Camera access is requested when you press Start">
+                <input id="videoToggle" type="checkbox" aria-describedby="videoHint" checked />
+                <span>Enable video</span>
+              </label>
+            </div>
+          </div>
+          <div class="logs" id="logs" role="log" aria-label="Timestamped session events" aria-live="polite" aria-relevant="additions"></div>
+        </section>
+        <section class="video-preview" aria-label="Local video preview">
+          <div class="preview-head">Local camera preview</div>
+          <video id="localVideo" muted autoplay playsinline></video>
+        </section>
+      </div>
+    </main>
+
+    <span id="videoHint" class="screen-reader-only">Camera permission is requested only after you press Start.</span>
+    <audio id="remoteAudio" autoplay playsinline></audio>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const logsEl = $("logs");
+      const statusTextEl = $("statusText");
+      const statusLedEl = $("statusLed");
+      const videoToggle = $("videoToggle");
+      const localVideo = $("localVideo");
+      const sessionLayout = $("sessionLayout");
+      const audioEl = $("remoteAudio");
+      const btnStart = $("btnStart");
+
+      let pc = null;
+      let dc = null;
+      let audioTransceiver = null;
+      let videoTransceiver = null;
+      let localStream = null;
+      let isConnected = false;
+      let isStarting = false;
+      let isStopping = false;
+      let callStartTime = null;
+      let ticketAnswer = null;
+      let ticketPromise = null;
+      let ticketGeneration = 0;
+
+      function formatTimestamp() {
+        if (!callStartTime) {
+          return "00:00.000";
+        }
+
+        const elapsed = Date.now() - callStartTime;
+        const minutes = Math.floor(elapsed / 60000);
+        const seconds = Math.floor((elapsed % 60000) / 1000);
+        const millis = elapsed % 1000;
+
+        return `${minutes.toString().padStart(2, "0")}:${
+          seconds.toString().padStart(2, "0")
+        }.${millis.toString().padStart(3, "0")}`;
+      }
+
+      function log(...args) {
+        const timestamp = formatTimestamp();
+        const message = args.map(
+          (a) => (typeof a === "string" ? a : JSON.stringify(a)),
+        ).join(" ");
+
+        const logEntry = document.createElement("div");
+        logEntry.className = "log-entry";
+        const time = document.createElement("span");
+        time.className = "log-timestamp";
+        time.textContent = `[${timestamp}]`;
+        const detail = document.createElement("span");
+        detail.className = "log-message";
+        detail.textContent = message;
+        logEntry.append(time, " ", detail);
+
+        logsEl.appendChild(logEntry);
+        logsEl.scrollTop = logsEl.scrollHeight;
+        console.log(`[${timestamp}]`, ...args);
+      }
+
+      function setStatus(status, ledState = "disconnected") {
+        statusTextEl.textContent = status;
+        statusLedEl.className = `status-led ${ledState}`;
+
+        if (ledState === "connected") {
+          isConnected = true;
+          btnStart.textContent = "Stop";
+          btnStart.disabled = false;
+        } else if (ledState === "connecting") {
+          isConnected = false;
+          btnStart.textContent = "Start";
+          btnStart.disabled = true;
+        } else {
+          isConnected = false;
+          btnStart.textContent = "Start";
+          btnStart.disabled = false;
+        }
+      }
+
+      function waitForIceGatheringComplete(peer) {
+        if (peer.iceGatheringState === "complete") return Promise.resolve();
+        return new Promise((resolve, reject) => {
+          const finish = (error) => {
+            clearTimeout(timeout);
+            peer.removeEventListener("icegatheringstatechange", checkState);
+            error ? reject(error) : resolve();
+          };
+          const timeout = setTimeout(() => {
+            const candidates = peer.localDescription?.sdp.match(/^a=candidate:/gm) || [];
+            if (candidates.length) {
+              log("ICE gathering is still active; continuing with available candidates");
+              finish();
+            } else {
+              finish(new Error("ICE gathering timed out without candidates"));
+            }
+          }, 4000);
+          function checkState() {
+            if (peer.iceGatheringState === "complete") {
+              finish();
+            }
+          }
+          peer.addEventListener("icegatheringstatechange", checkState);
+          checkState();
+        });
+      }
+
+      async function prepareConnection(generation) {
+        const videoEnabled = videoToggle.checked;
+        setStatus("Preparing connection...", "connecting");
+        const peer = new RTCPeerConnection({});
+        pc = peer;
+        audioTransceiver = peer.addTransceiver("audio");
+        videoTransceiver = videoEnabled
+          ? peer.addTransceiver("video", { direction: "sendonly" })
+          : null;
+
+        peer.onconnectionstatechange = () => {
+          if (pc !== peer) return;
+          log("Connection state:", peer.connectionState);
+          if (peer.connectionState === "connected") {
+            setStatus("Connected", "connected");
+          } else if (peer.connectionState === "failed") {
+            setStatus("Connection failed", "failed");
+            stop();
+          } else if (peer.connectionState === "disconnected") {
+            setStatus("Connection interrupted", "disconnected");
+          }
+        };
+        peer.ontrack = (ev) => {
+          if (ev.track.kind === "audio") {
+            log("Received remote audio track");
+            setTimeout(() => {
+              if (pc !== peer || isStopping) return;
+              audioEl.srcObject = ev.streams[0] || new MediaStream([ev.track]);
+            }, 0);
+          }
+        };
+
+        const channel = peer.createDataChannel("oai-events", { negotiated: true, id: 0 });
+        dc = channel;
+        channel.onmessage = (msg) => {
+          const parsed = JSON.parse(msg.data);
+          if (parsed.type === "session.started") {
+            const { id, model, delegation } = parsed.session;
+            const backendModel = delegation?.responses?.model;
+            const backend = backendModel ? `, delegation=${backendModel}` : "";
+            log(`Session started: ${id}, model=${model}${backend}`);
+          } else if (parsed.type === "session.paused") {
+            log("Session paused");
+          } else if (parsed.type === "session.resumed") {
+            log("Session resumed");
+          } else if (parsed.type === "session.closed") {
+            log(`Session closed: reason=${parsed.reason}, usage=${JSON.stringify(parsed.usage)}`);
+            stop();
+          } else if (parsed.type === "error") {
+            log("Session error:", parsed.error);
+          } else if (!parsed.type.endsWith(".delta") && !parsed.event?.type?.endsWith(".delta")) {
+            console.log(parsed);
+          }
+        };
+        channel.onclose = () => {
+          if (pc !== peer) return;
+          log("Server closed connection");
+          stop();
+        };
+
+        try {
+          const offer = await peer.createOffer();
+          await peer.setLocalDescription(offer);
+          await waitForIceGatheringComplete(peer);
+          if (pc !== peer || generation !== ticketGeneration) return;
+          const response = await fetch("/rtc", {
+            method: "POST",
+            headers: { "Content-Type": "application/sdp" },
+            body: peer.localDescription.sdp,
+          });
+          if (pc !== peer || generation !== ticketGeneration) return;
+          if (!response.ok) {
+            const errorText = await response.text().catch(() => "<no body>");
+            throw new Error(`Ticket request failed: ${response.status} ${errorText}`);
+          }
+          ticketAnswer = await response.text();
+          if (!ticketAnswer.trim()) throw new Error("The server returned an empty SDP answer");
+          if (!isStarting) setStatus("Ready", "disconnected");
+        } catch (error) {
+          if (pc === peer) {
+            channel.onclose = null;
+            peer.close();
+            pc = null;
+            dc = null;
+            audioTransceiver = null;
+            videoTransceiver = null;
+            ticketAnswer = null;
+          }
+          throw error;
+        }
+      }
+
+      function queueTicketPreparation() {
+        const generation = ++ticketGeneration;
+        const preparation = prepareConnection(generation);
+        ticketPromise = preparation;
+        preparation.catch((error) => {
+          if (ticketPromise === preparation) {
+            ticketPromise = null;
+            setStatus("Ticket unavailable", "disconnected");
+          }
+        });
+        return preparation;
+      }
+
+      function refreshPreparedConnection() {
+        if (isStarting || isStopping || isConnected) return;
+
+        const previousPeer = pc;
+        pc = null;
+        dc = null;
+        audioTransceiver = null;
+        videoTransceiver = null;
+        ticketAnswer = null;
+        ticketPromise = null;
+
+        if (previousPeer) {
+          previousPeer.onconnectionstatechange = null;
+          previousPeer.ontrack = null;
+          previousPeer.close();
+        }
+        queueTicketPreparation();
+      }
+
+      async function start() {
+        if (isStarting || isStopping) return;
+        if (isConnected) {
+          await stop();
+          return;
+        }
+
+        const videoEnabled = videoToggle.checked;
+        isStarting = true;
+        videoToggle.disabled = true;
+        callStartTime = Date.now();
+        logsEl.innerHTML = "";
+        setStatus("Starting...", "connecting");
+        log("Starting voice agent connection");
+        audioEl.play().catch(() => {});
+        let remoteDescriptionApplied = false;
+
+        try {
+          if (!ticketPromise) queueTicketPreparation();
+          await ticketPromise;
+
+          const peer = pc;
+          const transceiver = audioTransceiver;
+          if (!peer || !transceiver || !ticketAnswer) {
+            throw new Error("Connection is not ready");
+          }
+
+          const answer = ticketAnswer;
+          const mediaPromise = navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: videoEnabled,
+          });
+          try {
+            await peer.setRemoteDescription({ type: "answer", sdp: answer });
+            remoteDescriptionApplied = true;
+            ticketAnswer = null;
+          } catch (error) {
+            mediaPromise.then((stream) => stream.getTracks().forEach((track) => track.stop())).catch(() => {});
+            throw error;
+          }
+
+          localStream = await mediaPromise;
+          if (pc !== peer) {
+            localStream.getTracks().forEach((track) => track.stop());
+            localStream = null;
+            return;
+          }
+          const audioTrack = localStream.getAudioTracks()[0];
+          if (!audioTrack) throw new Error("No microphone audio track was available");
+          await transceiver.sender.replaceTrack(audioTrack);
+          log(`Microphone access granted: ${audioTrack.label}`);
+          log("Added local audio track");
+          if (videoEnabled) {
+            const videoTrack = localStream.getVideoTracks()[0];
+            if (!videoTrack || !videoTransceiver) {
+              throw new Error("No camera video track was available");
+            }
+            await videoTransceiver.sender.replaceTrack(videoTrack);
+            localVideo.srcObject = localStream;
+            sessionLayout.classList.add("has-video");
+            localVideo.play().catch(() => {});
+            videoTrack.addEventListener("ended", () => {
+              if (localVideo.srcObject === localStream) {
+                localVideo.srcObject = null;
+                sessionLayout.classList.remove("has-video");
+              }
+            });
+            log(`Added local video track: ${videoTrack.label}`);
+          }
+        } catch (error) {
+          log("Connection failed:", error.message || error);
+          setStatus("Connection failed", "disconnected");
+          await stop(remoteDescriptionApplied);
+        } finally {
+          isStarting = false;
+          if (!isConnected && pc && ticketAnswer) setStatus("Ready", "disconnected");
+        }
+      }
+
+      async function stop(prepareNext = true) {
+        if (isStopping) return;
+        isStopping = true;
+        log("Stopping voice agent connection");
+        setStatus("Disconnecting...", "connecting");
+
+        if (dc) {
+          dc.onclose = null;
+          dc = null;
+        }
+
+        try {
+          if (pc) {
+            pc.getSenders().forEach((s) => {
+              try {
+                s.track && s.track.stop();
+              } catch {}
+            });
+            pc.getReceivers().forEach((r) => {
+              try {
+                r.track && r.track.stop();
+              } catch {}
+            });
+            pc.ontrack = null;
+            pc.close();
+          }
+        } finally {
+          pc = null;
+          audioTransceiver = null;
+          videoTransceiver = null;
+          ticketAnswer = null;
+          ticketPromise = null;
+        }
+
+        if (localStream) {
+          localStream.getTracks().forEach((t) => {
+            try {
+              t.stop();
+            } catch {}
+          });
+          localStream = null;
+        }
+
+        audioEl.srcObject = null;
+        localVideo.srcObject = null;
+        sessionLayout.classList.remove("has-video");
+        setStatus("Disconnected", "disconnected");
+        log("Connection stopped");
+
+        // Reset call timer
+        callStartTime = null;
+        videoToggle.disabled = false;
+        isStopping = false;
+        if (prepareNext) queueTicketPreparation();
+      }
+
+      btnStart.addEventListener("click", start);
+      videoToggle.addEventListener("change", refreshPreparedConnection);
+
+      // Close gracefully on unload
+      window.addEventListener("beforeunload", () => stop(false));
+
+      // Initialize
+      log("Voice agent interface loaded");
+      queueTicketPreparation();
+
+    </script>
+  </body>
+</html>
